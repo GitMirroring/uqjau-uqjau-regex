@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+
+# -------------------------------------------------------------------- 
+# Synopsis: egrep your notes, notes files listed in ~/.${ourname}rc;
+#   history in ~/.${ourname}_history.  Has parochial feature of
+#   "tr \\r \\n" for *POI (point of interest) entries.
+# -------------------------------------------------------------------- 
+# Options:
+#   -v            verbose, displays matching file
+#   -d            debug: enable 'set -x' for the egrep
+# -------------------------------------------------------------------- 
+
+# To pass in a regxp that starts w/dash
+# 
+#   $ourname -- -foobar
+
+# Scope: parochial assumption: your notes are UNIX text, but you
+# may have lines with multiple \r chars as a way of storing "more
+# than one line in one" ($ourname uses tr to expand such lines to
+# multiple lines)
+
+# * POI: see: http://speakeasy.org/~lion/nb
+
+# --------------------------------------------------------------------
+# $Source: /usr/local/7Rq/package/cur/regex-2010.12.31/shar/bin/RCS/lu._m4,v $
+# $Date: 2011/05/30 18:44:23 $ GMT    $Revision: 1.13 $
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2009,2010,2011,2013 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+set -ue
+
+ourname=${0##*[/]}
+
+search() {
+ 
+ echo "[$*] $(date)" >>$HOME/.${ourname}_log
+
+ ( 
+   [[ -n ${OPT_d:-} ]] && set -x || :
+   egrep -U $file_prefix_switch -i --regexp="$1" -- \
+     "${files[@]}" \
+     ${OPT_P:+${filesP[@]:+"${filesP[@]}"}}
+
+ )| tr '\015' '\012'  
+   # --regexp allows for a regxp that starts w/"-"
+   # tr so that can use \r chars to encode several lines in 1
+
+ if [[ ${PIPESTATUS[0]} != 0 ]];then
+   # search failed
+
+   if [[ $[$RANDOM % 3 ] = 0 ]];then
+     echo "$ourname:hint try -d switch to see full egrep syntax" >&2
+   fi
+ fi
+}
+
+# ==================================================
+# Process optional parameters.
+# ==================================================
+
+file_prefix_switch=-h
+  # for egrep
+verbose=  OPT_D= OPT_P= OPT_d= OPT_v=
+
+opt_true=1 OPTIND=1
+  # OPTIND=1 only needed for 2nd and subsequent getopt invocations
+  # since shell's start up sets it to 1
+
+while getopts :dvDP opt_char
+do
+   # Check for errors.
+   # echo "opt_char:[$opt_char] OPTARG:[${OPTARG:-}] OPTIND:[$OPTIND]"
+   #  $OPTIND is index of next arg to be processed (Ex: 1 == 1st arg)
+   case $opt_char in
+     \?) >&2 echo $ourname: unsupported option \(-$OPTARG\)
+         # echo;help
+         exit 3;
+     ;;
+     :) >&2 echo $ourname: missing argument for option \(-$OPTARG\)
+         # Unfortunately this only works if the switch is last arg 
+         # on command line.
+         # echo;help
+         exit 3;
+     ;;
+   esac
+
+   case ${OPTARG:-} in
+     -*)
+       echo $ourname: [$OPTARG] not supported as arg to [-$opt_char]
+       echo \ \ since it begins with -.
+       # echo;help
+       exit 3
+     ;;
+   esac
+
+   # save info in an "OPT_*" env var.
+   eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\""
+done
+shift $(( $OPTIND -1 ))
+unset opt_true opt_char
+
+[[ -n "$OPT_v" ]] && file_prefix_switch="" || :
+
+source ~/.${ourname}rc
+
+if [[ -n ${OPT_D:-} ]];then
+  # diagnostic; list data files and exit
+  ls -logrt "${files[@]}"
+  exit 0
+fi
+
+## main
+
+case $# in
+  0)
+    echo -n 'text to search for > ' ;read ans 
+    set "$ans"
+  ;;
+esac
+
+regxp="$*"
+if test "$verbose" = yes
+then
+  regxp=$(echo "$regxp"|sed 's~^\^~~')
+    # filename is prepended so the "^" metachar has to be stripped off
+fi
+
+less_fails_regxp=$(less +/"$regxp" </dev/null 2>&1) || true
+
+if test -n "$less_fails_regxp"
+then
+  echo -e '\a' >&2 ;sleep .18
+  {
+  echo -e "$ourname:WARNING:less could not parse your regxp: [$regxp]"
+  search "$@" 
+  } 2>&1 |less "${lessargs[@]}" 
+else
+  search "$@" |less "${lessargs[@]}" +/"$regxp"
+fi
+exit 0
+
+## example rcfile:
+#
+#  $ cat ~/.lurc
+#  set -u
+#  files=(
+#    ~doej/db/ntp
+#    ~doej/db/nt-h
+#    ~doej/db/nts-h
+#    $(echo ~doej/db/nt.dp{,[0-9]})
+#    $(echo ~doej/db/nts.dp{,[0-9]})
+#    $(echo ~doej/db/ntp-w.dp{,[0-9]})
+#    ~doej/Mail/aliases
+#  )
+#  filesP=( ~/personal/stuff )
+#
+#  # ls -lrt ${files[@]} ;exit ##
+#  # argsshow "${files[@]}"
+#  # lessargs=(-I -x2 -S)  #-F causes problems w/short matches
+#    lessargs=(-I -x2   )  #-F causes problems w/short matches

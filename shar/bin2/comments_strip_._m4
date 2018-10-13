@@ -1,0 +1,104 @@
+#!/usr/bin/env perl
+
+$help = <<\__eohd;
+
+SYNOPSIS
+    Filter to strip comments from scripts.
+    Helps in comparing files ignoring comments; to filter data files.
+
+DESCRIPTION
+    Ignore/preserve shebang in 1st line if it exists.
+    Skip empty lines.
+    Skip "whitespace only" or "comment-only" lines.
+    Delete comments on lines with text.
+    Delete trailing whitespace.
+
+__eohd
+
+# ====================================================================
+# Copyright (c) 2009,2010,2017 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+my $leave_trailing_spaces = "";
+if ( $ARGV[0] eq "--leave_trailing_spaces" ) {
+    $leave_trailing_spaces = 1;
+    shift @ARGV;
+}
+
+my $leave_whitespace_only_lines = 0;
+if ( $ARGV[0] eq "--leave_whitespace_only_lines" ) {
+    $leave_whitespace_only_lines = 1;
+    shift @ARGV;
+}
+
+while (<>) {
+
+    # --------------------------------------------------------------------
+    # Exception for scripts - preserve interpreter "shebang".
+    # --------------------------------------------------------------------
+    if ( $. == 1 ) {
+        if (m{^#\!}) {
+            print;
+            next;
+        }
+    }
+
+    next if ( ! $leave_whitespace_only_lines && m{^\s*$} );
+        # Skip empty or "whitespace only" lines.
+
+    next if m{^\s*#};
+        # Skip  "comment-only" lines.
+
+    s/(\s)#.*/$1/;
+        # Delete comments on lines with "code".
+        # "#" must be preceded by a space for it to introduce a comment
+
+    s{^(.*?) \\#(.*)}{$1 #$2};
+        # Pass through the # without the '\' if it is escaped as \#.  Here is a test case:
+        #   echo  "hi ho \# foo" | ourname
+
+    # Single char <C-_> for right-side single line comments.
+    #       https://en.wikipedia.org/wiki/Delimiter#ASCII_delimited_text
+    s{
+        (
+            ^                   # start of any line
+            |
+            \s+                 # leading space
+        )
+                              # ASCII unit separator/US or <C-_> 01Fx 31 \037
+        \s+                     # trailing space
+        .*?
+        (
+            \n?
+            $
+        )
+    }{$2}xms;
+
+        # Tests:
+        #   echo               $'\037'"  z x c " |_rmcm |cat -A
+        #   echo    " a s d f "$'\037'"  z x c " |_rmcm |cat -A
+        #   echo -n " a s d f "$'\037'"  z x c " |_rmcm |cat -A
+
+    if ( !$leave_trailing_spaces ) {
+        s/[ \t]+$//;
+
+        # delete trailing whitespace
+    }
+
+    print;
+}

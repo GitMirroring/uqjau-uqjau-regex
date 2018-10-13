@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+
+# source or run
+
+# ====================================================================
+# Copyright (c) 2009,2010, 2017 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+_grep_integer_field() {
+    # -------------------------------------------------------------------- 
+    # Synopsis: bash function requiring one perl regex with a () grouping
+    #   for an integer.  It prints the matching integer, or fails w/STDERR
+    #   and return status of 1.
+    # -------------------------------------------------------------------- 
+
+    : $FUNCNAME a filter, returns integer, input usually a line or two
+    local regex=$1
+    # ex regex
+    #   '^mt returned: (\d+)'
+    local perlstat
+
+    local ourstdin=$(cat -)
+
+    (
+        echo "$ourstdin"|
+        regex=$regex perl -lne '
+            BEGIN { $regex = $ENV{regex}; }
+
+            $num = $1 if (m{$regex});
+
+            END {
+                if ( $num =~ m{^-?\d+$} ) { print $num ; }
+                else {
+                    exit 1;
+                }
+            }
+        '
+    )
+    perlstat=$?
+
+    if (( $perlstat != 0 ))
+    then
+        {
+            echo "${ourname+$ourname:}$FUNCNAME: [$regex]"
+            echo "  regex above did not match any STDIN:"
+            echo "$ourstdin"|cat -A
+            echo
+        } >&2
+        return $perlstat
+    fi
+    return 0
+
+    # end _grep_integer_field
+}
+
+## entry point
+
+return 0 2>/dev/null || true
+
+ourname=${0##*/}
+
+shopt -s extglob
+  # For non match: !(*); see bash man page "pattern matching".
+
+# echo ourname: $ourname ...
+# set -x
+# sleep 5
+
+if [[                                                   \
+         ! anystring                                    \
+      || $ourname == _grep_integer_field
+   ]] ;then
+
+    ### Run the tool ###
+    $ourname "$@"
+    exit $?
+
+else
+    echo ERROR: not supported: [$ourname "$@"] >&2
+    exit 1
+fi
